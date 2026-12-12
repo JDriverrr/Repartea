@@ -3,7 +3,7 @@ const css=fs.readFileSync('base.css','utf8');
 let src=fs.readFileSync('src.html','utf8');
 fs.writeFileSync('index.html',src.replace('/*CSS*/',()=>css));
 fs.writeFileSync('manifest.webmanifest',JSON.stringify({name:'Mi reparto',short_name:'Mi reparto',start_url:'./',scope:'./',display:'standalone',background_color:'#f6f3ee',theme_color:'#c9381a',lang:'es',icons:[{src:'icon-192.png',sizes:'192x192',type:'image/png',purpose:'any maskable'},{src:'icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]},null,1));
-fs.writeFileSync('sw.js',`const C='mi-reparto-v1';
+fs.writeFileSync('sw.js',`const C='mi-reparto-v2';
 const ASSETS=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(ASSETS)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
