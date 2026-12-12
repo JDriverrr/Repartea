@@ -176,6 +176,13 @@ dialog::backdrop{background:rgba(12,50,45,.32)}
 .geo{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin-top:8px;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--mute)}
 .geo.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
 .foot a{color:inherit}
+.tramos{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tramos li{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:18px;padding:10px 10px 10px 14px}
+.tramos .tn{width:34px;height:34px;flex:none;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--acc)}
+.tramos .tt{flex:1;font-size:14px;color:var(--mute);line-height:1.35}
+.tramos .tt b{display:block;color:var(--ink);font-size:15px}
+.tramos a{background:var(--acc);color:#fff;flex:none}
+.tramos li.visto{opacity:.6}.tramos li.visto .tn{background:var(--ok);color:#fff}
 </style>
 </head>
 <body>
@@ -232,7 +239,7 @@ dialog::backdrop{background:rgba(12,50,45,.32)}
 
 <nav class="dock">
  <button class="optb" id="optBtn"><svg class="i"><use href="#i-spark"/></svg><span class="lbl">Optimizar</span></button>
- <a class="btn" id="ruta" href="#" target="_blank" rel="noopener" style="background:transparent;border-radius:999px;min-height:50px"><svg class="i"><use href="#i-nav"/></svg><span class="lbl">Maps</span></a>
+ <button id="ruta"><svg class="i"><use href="#i-nav"/></svg><span class="lbl">Maps</span></button>
  <button id="moreBtn" aria-label="Más opciones"><svg class="i"><use href="#i-more"/></svg></button>
  <button class="prim" id="add" aria-label="Añadir parada"><svg class="i"><use href="#i-plus"/></svg></button>
 </nav>
@@ -292,6 +299,27 @@ dialog::backdrop{background:rgba(12,50,45,.32)}
   <button type="button" id="oClose" style="margin-inline-end:auto">Cerrar</button>
   <button type="button" class="prim" id="oGo"><svg class="i"><use href="#i-spark"/></svg>Calcular</button>
   <button type="button" class="okb" id="oApply" hidden>Aplicar este orden</button>
+ </div>
+</div></dialog>
+
+<!-- exportar -->
+<dialog id="dExp"><div class="sheet">
+ <div class="grab"></div>
+ <h3>Exportar a Google Maps</h3>
+ <p class="sub" id="eSub"></p>
+ <div class="seg" role="group" aria-label="Paradas a exportar" style="margin-top:14px;width:max-content;max-width:100%"><button id="ePend" aria-pressed="true">Pendientes</button><button id="eTodas" aria-pressed="false">Toda la ruta</button></div>
+ <label class="sw"><input type="checkbox" id="eIni"> Empezar en mi punto de salida <span class="muted" id="eIniTxt"></span></label>
+ <label>Navegar por tramos <span class="muted">(Google Maps admite 10 paradas por enlace)</span></label>
+ <ol class="tramos" id="eList"></ol>
+ <p class="muted" id="eWarn"></p>
+ <details>
+  <summary>Ver la ruta entera en Google Maps</summary>
+  <p class="muted" style="margin-top:0">Descarga el archivo e impórtalo en <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Google My Maps</a> (Crear mapa → Importar). Verás todas las paradas numeradas y el recorrido, también en la app de Google Maps, en Guardados → Mapas.</p>
+  <div class="dfoot" style="margin-top:8px"><button class="prim" id="eKml">Descargar ruta (KML)</button><button id="eCsv">Descargar CSV</button></div>
+ </details>
+ <div class="dfoot">
+  <button type="button" id="eCopy" style="margin-inline-end:auto">Copiar enlaces</button>
+  <button type="button" id="eClose">Cerrar</button>
  </div>
 </div></dialog>
 
@@ -580,12 +608,7 @@ function render(){
  const nGeo=all.filter(hasGeo).length;
  $('mapCap').textContent=ok?(nGeo<tot?`${nGeo} de ${tot} paradas localizadas`:'Tu recorrido'):'';
 
- const w=pend.slice(0,10),r=$('ruta');
- if(w.length){
-  const dest=w[w.length-1],way=w.slice(0,-1).map(s=>decodeURIComponent(mapQ(s))).join('|');
-  r.href='https://www.google.com/maps/dir/?api=1&travelmode='+cfg.modo+'&destination='+mapQ(dest)+(way?'&waypoints='+encodeURIComponent(way):'');
-  r.style.display='';
- }else r.style.display='none';
+ $('ruta').style.display=tot?'':'none';
 
  const q=norm($('q').value);
  const vis=all.filter(s=>(filtro==='todas'||!done(s))&&(!q||norm([s.calle,s.num,s.extra,s.acc,s.nota,...(s.tags||[])].join(' ')).includes(q)));
@@ -887,6 +910,66 @@ $('oApply').onclick=()=>{
  remember(prop.ids,'Ruta optimizada');
  applyOrder(prop.list);prop=null;$('dOpt').close();render();
  window.scrollTo({top:0,behavior:'smooth'});
+};
+
+/* ---------- exportar a Google Maps ---------- */
+let eModo='pend';
+const pt=s=>hasGeo(s)?s.lat.toFixed(6)+','+s.lng.toFixed(6):fullAddr(s)+(cfg.prov?', '+cfg.prov:'');
+const VK=()=>LK+'.tramos.'+hoy();
+const vistos=()=>{try{return new Set(JSON.parse(localStorage.getItem(VK())||'[]'))}catch(e){return new Set()}};
+function tramos(){
+ const list=sorted().filter(s=>eModo==='todas'||!done(s)),st=startPt(),useIni=$('eIni').checked&&st;
+ const out=[];let origin=useIni?st.lat.toFixed(6)+','+st.lng.toFixed(6):null,i=0;
+ while(i<list.length){
+  const part=list.slice(i,i+10);
+  const dest=part[part.length-1],way=part.slice(0,-1);
+  const u='https://www.google.com/maps/dir/?api=1&travelmode='+encodeURIComponent(cfg.modo||'walking')+(origin?'&origin='+encodeURIComponent(origin):'')+'&destination='+encodeURIComponent(pt(dest))+(way.length?'&waypoints='+encodeURIComponent(way.map(pt).join('|')):'');
+  out.push({desde:i+1,hasta:i+part.length,first:part[0],last:dest,url:u});
+  origin=pt(dest);i+=10;
+ }
+ return {out,list};
+}
+function paintExp(){
+ $('ePend').setAttribute('aria-pressed',eModo==='pend');$('eTodas').setAttribute('aria-pressed',eModo==='todas');
+ const st=startPt();$('eIni').disabled=!st;$('eIniTxt').textContent=st?'('+cfg.ini+')':'(ponlo al optimizar)';
+ const {out,list}=tramos(),v=vistos(),all=sorted(),pos=s=>all.indexOf(s)+1;
+ $('eSub').textContent=list.length?`${list.length} paradas en ${out.length} ${out.length===1?'tramo':'tramos'}, con la posición exacta de cada portal.`:'No hay paradas que exportar.';
+ $('eList').innerHTML=out.map((t,k)=>`<li class="${v.has(k)?'visto':''}"><span class="tn">${v.has(k)?I('ck'):k+1}</span><span class="tt"><b>Paradas ${pos(t.first)}–${pos(t.last)}</b>${esc(dirTxt(t.first))} → ${esc(dirTxt(t.last))}</span><a class="btn" href="${esc(t.url)}" target="_blank" rel="noopener" data-k="${k}">${I('nav')}Abrir</a></li>`).join('');
+ const sin=list.filter(s=>!hasGeo(s)).length;
+ $('eWarn').textContent=sin?`${sin} ${sin===1?'parada no tiene':'paradas no tienen'} ubicación exacta y ${sin===1?'va':'van'} por la dirección escrita. Pulsa Optimizar para localizarlas.`:'';
+}
+$('ruta').onclick=()=>{eModo=stops.some(s=>!done(s))?'pend':'todas';$('eIni').checked=!!startPt()&&!stops.some(done);paintExp();$('dExp').showModal()};
+$('ePend').onclick=()=>{eModo='pend';paintExp()};$('eTodas').onclick=()=>{eModo='todas';paintExp()};
+$('eIni').onchange=paintExp;$('eClose').onclick=()=>$('dExp').close();
+$('eList').addEventListener('click',e=>{const a=e.target.closest('a[data-k]');if(!a)return;const v=vistos();v.add(+a.dataset.k);try{localStorage.setItem(VK(),JSON.stringify([...v]))}catch(x){}setTimeout(paintExp,300)});
+$('eCopy').onclick=async()=>{
+ const {out}=tramos(),all=sorted();
+ const t=out.map((x,k)=>`Tramo ${k+1} (paradas ${all.indexOf(x.first)+1}-${all.indexOf(x.last)+1}): ${x.url}`).join('\n');
+ try{await navigator.clipboard.writeText(t);$('eCopy').textContent='Copiado'}catch(e){$('eCopy').textContent='No se pudo copiar'}
+ setTimeout(()=>$('eCopy').textContent='Copiar enlaces',2500);
+};
+function bajar(nombre,tipo,texto){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([texto],{type:tipo}));a.download=nombre;document.body.appendChild(a);a.click();
+ setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+const xml=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+$('eKml').onclick=()=>{
+ const list=sorted().filter(s=>eModo==='todas'||!done(s)),g=list.filter(hasGeo),all=sorted();
+ const desc=s=>[s.extra,(s.tags||[]).join(', '),s.acc?'Acceso: '+s.acc:'',s.nota].filter(Boolean).join(' · ');
+ const kml=`<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Mi reparto ${hoy()}</name>
+<Style id="p"><IconStyle><color>ff8a970f</color></IconStyle></Style>
+<Style id="r"><LineStyle><color>ff8a970f</color><width>4</width></LineStyle></Style>
+${g.map(s=>`<Placemark><name>${all.indexOf(s)+1}. ${xml(dirTxt(s))}</name><description>${xml(desc(s))}</description><styleUrl>#p</styleUrl><Point><coordinates>${s.lng},${s.lat},0</coordinates></Point></Placemark>`).join('\n')}
+<Placemark><name>Recorrido</name><styleUrl>#r</styleUrl><LineString><tessellate>1</tessellate><coordinates>${g.map(s=>s.lng+','+s.lat+',0').join(' ')}</coordinates></LineString></Placemark>
+</Document></kml>`;
+ bajar('ruta-'+hoy()+'.kml','application/vnd.google-earth.kml+xml',kml);
+};
+$('eCsv').onclick=()=>{
+ const list=sorted().filter(s=>eModo==='todas'||!done(s)),all=sorted();
+ const c=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const rows=[['Orden','Dirección','Portal/piso','Latitud','Longitud','Avisos','Acceso','Notas'].map(c).join(',')].concat(list.map(s=>[all.indexOf(s)+1,fullAddr(s),s.extra,hasGeo(s)?s.lat:'',hasGeo(s)?s.lng:'',(s.tags||[]).join('; '),s.acc,s.nota].map(c).join(',')));
+ bajar('ruta-'+hoy()+'.csv','text/csv;charset=utf-8','\ufeff'+rows.join('\r\n'));
 };
 
 /* ---------- arranque ---------- */
