@@ -243,7 +243,7 @@ function splitAddr(x){
 }
 async function geoPortal(calle,num){
  if(!num)return null;
- const n=String(num).replace(/\s/g,'').toLowerCase(),res=(await cc(calle+' '+num,10)).map(streetOf).filter(p=>p&&p.portal&&p.lat);
+ const n=String(num).replace(/\s/g,'').toLowerCase(),res=(await cc((vialess(calle)||calle)+' '+num,15)).map(streetOf).filter(p=>p&&p.portal&&p.lat);
  const same=p=>norm(p.calle)===norm(calle)||vialess(p.calle)===vialess(calle);
  const hit=res.find(p=>same(p)&&String(p.num).replace(/\s/g,'')===n)||res.find(p=>same(p)&&parseInt(p.num,10)===parseInt(n,10));
  return hit?{lat:hit.lat,lng:hit.lng}:null;
@@ -252,7 +252,7 @@ async function geoPortal(calle,num){
 /* nombres de vía: euskera/mayúsculas → forma legible */
 const VIA={kalea:'Calle',etorbidea:'Avenida',pasealekua:'Paseo',enparantza:'Plaza',bidea:'Camino',auzoa:'Barrio',errepidea:'Carretera',zeharbidea:'Travesía',kalexka:'Callejón',ibilbidea:'Paseo'};
 function fixVia(a){
- a=String(a||'').trim().replace(/\s+/g,' ');
+ a=String(a||'').replace(/\s*\(.*$/,'').trim().replace(/\s+/g,' ');
  const w=a.split(' '),f=w[0].toLowerCase();
  if(VIA[f])w[0]=VIA[f];
  let t=title(w.join(' ')).replace(/^(\p{L}+)/u,m=>VIA[m.toLowerCase()]||m);
@@ -270,7 +270,25 @@ function streetOf(x){
  if(t==='toponimo'){const m=a.match(/\[([^\]]+)\]/);if(!m)return null;a=m[1].split(',')[0].trim();const mm=a.match(/^(.*?)\s+\d+\s*\w?$/);a=mm?mm[1]:a;return /^\p{L}/u.test(a)&&a.split(' ').length>1?{calle:fixVia(a)}:null}
  return null;
 }
-const vialess=n=>norm(n).replace(/^(calle|avenida|paseo|plaza|camino|barrio|carretera|travesia|callejon|ronda|glorieta|pasaje|kalea|bidea|plazuela|urbanizacion|poligono)\s+/,'');
+/* tipos de vía: abreviaturas y equivalentes en euskera → forma canónica */
+const ALIAS={};
+for(const [k,v] of Object.entries({
+ calle:'calle c cl cll kalea k kale',avenida:'avenida avda av avd avnda avad etorbidea hiribidea',plaza:'plaza pza pl plz plza enparantza',
+ paseo:'paseo po ps pso pasealekua ibilbidea',camino:'camino cm cno cmno bidea',carretera:'carretera ctra cra crta errepidea',
+ travesia:'travesia trav tr tra zeharbidea',barrio:'barrio bo bar bdo auzoa',urbanizacion:'urbanizacion urb urbanizazioa',
+ poligono:'poligono pol polig pg industrialdea',ronda:'ronda rda',glorieta:'glorieta glta',pasaje:'pasaje pje psje',callejon:'callejon cjon kalexka',
+ alameda:'alameda alda',cuesta:'cuesta cta',plazuela:'plazuela plzla',urbanizazioa:'urbanizacion'
+}))for(const a of v.split(' '))ALIAS[a]=k;
+const STOP=new Set(['de','del','la','las','los','el','y','e','da','do']);
+// separa tipo de vía y palabras del nombre: "Avda. de Navarra" → {tipo:'avenida',words:['navarra']}
+function parseName(t){
+ t=String(t||'').toLowerCase().replace(/\bc\s*\/\s*/g,'calle ').replace(/\bp[º°]\.?\s*/g,'paseo ').replace(/\bb[º°]\.?\s*/g,'barrio ').replace(/\bav\s*\/\s*/g,'avenida ');
+ const tk=norm(t).split(' ').filter(Boolean);let tipo='';
+ if(tk.length&&ALIAS[tk[0]]){tipo=ALIAS[tk.shift()]}
+ else if(tk.length>1&&ALIAS[tk[tk.length-1]]&&tk[tk.length-1].length>4){tipo=ALIAS[tk.pop()]} // "Nafarroa etorbidea"
+ return {tipo,words:tk.filter(w=>!STOP.has(w))};
+}
+const vialess=n=>parseName(n).words.join(' ');
 const cKey=()=>LK+'.calles.'+norm(cfg.muni);
 function cacheGet(){try{return JSON.parse(localStorage.getItem(cKey())||'[]')}catch(e){return[]}}
 function cacheAdd(names){if(!names.length)return;const s=new Map(cacheGet().map(n=>[norm(n),n]));for(const n of names)if(!s.has(norm(n)))s.set(norm(n),n);try{localStorage.setItem(cKey(),JSON.stringify([...s.values()].slice(-4000)))}catch(e){}}
@@ -278,9 +296,12 @@ function cacheAdd(names){if(!names.length)return;const s=new Map(cacheGet().map(
 /* búsqueda de direcciones: instantánea con lo ya conocido y luego CartoCiudad */
 async function searchAddr(q,ctl,show){
  const m=q.match(/^(.*?)[\s,]+(?:n[ºo°]?\s*)?(\d+\s?[a-z]?)$/i),sq=(m?m[1]:q).trim(),num=m?m[2].replace(/\s/g,'').toLowerCase():'';
- const words=norm(sq).split(' ').filter(Boolean);if(!words.length)return;
- const match=n=>{const nw=norm(n).split(' ');return words.every(w=>nw.some(x=>x.startsWith(w)))};
- const rank=n=>{const v=vialess(n),q0=words.join(' ');return (v.startsWith(q0)?0:norm(n).startsWith(q0)?1:2)+v.length/1000};
+ const pq=parseName(sq),words=pq.words;if(!words.length&&!pq.tipo)return;
+ // cada palabra escrita debe ser comienzo de una palabra del nombre (o estar dentro, si tiene 4+ letras); el tipo, si se escribe, debe coincidir
+ const match=n=>{const p=parseName(n);if(pq.tipo&&p.tipo&&p.tipo!==pq.tipo)return false;if(pq.tipo&&!p.tipo&&!words.length)return false;
+  const nw=p.words;return words.every(w=>nw.some(x=>x.startsWith(w))||(w.length>=4&&nw.some(x=>x.includes(w))))};
+ const rank=n=>{const v=vialess(n),q0=words.join(' ');return (pq.tipo&&parseName(n).tipo!==pq.tipo?3:0)+(v.startsWith(q0)?0:v.split(' ').some(x=>x.startsWith(words[0]||''))?1:2)+v.length/1000};
+ const sqName=words.join(' ')||pq.tipo; // a CartoCiudad se le manda solo el nombre: no entiende "avda"
  const streets=new Map();
  for(const n of cacheGet())if(match(n))streets.set(norm(n),n);
  for(const s of stops)if(match(s.calle))streets.set(norm(s.calle),s.calle);
@@ -290,10 +311,11 @@ async function searchAddr(q,ctl,show){
   show(items,loading);
  };
  out([],true);
- const qs=[q];
- if(!num&&sq.length>=3)qs.push(sq.slice(0,-1));
- if(!num&&sq.length>=4)qs.push(sq.slice(0,3));
- if(num)qs.push(sq);
+ const qs=[num?sqName+' '+num:sqName];
+ if(!num&&sqName.length>=3)qs.push(sqName.slice(0,-1));
+ if(!num&&sqName.length>=4)qs.push(sqName.slice(0,3));
+ if(num)qs.push(sqName);
+ if(pq.tipo&&words.length&&!num)qs.push(pq.tipo+' '+sqName);
  const res=await Promise.all(qs.map(x=>cc(x,30,ctl).catch(e=>{if(e.name==='AbortError')throw e;return null})));
  if(res.every(r=>r===null))throw new Error('offline');
  const portals=[],seenP=new Set(),fresh=[];
@@ -494,7 +516,7 @@ async function lookNum(){
  if(!s.calle||!s.num||(fGeo&&fGeo.gk===gkey(s)))return;
  numCtl?.abort();numCtl=new AbortController();const my=numCtl;
  $('fGeoInfo').className='geo';$('fGeoInfo').textContent='Buscando el portal…';
- try{const r=await cc(s.calle+' '+s.num,10,my);if(my!==numCtl)return;
+ try{const r=await cc((vialess(s.calle)||s.calle)+' '+s.num,15,my);if(my!==numCtl)return;
   const n=s.num.replace(/\s/g,'').toLowerCase();
   const hit=r.map(streetOf).find(p=>p&&p.portal&&norm(p.calle)===norm(s.calle)&&String(p.num).replace(/\s/g,'')===n)
    ||r.map(streetOf).find(p=>p&&p.portal&&vialess(p.calle)===vialess(s.calle)&&String(p.num).replace(/\s/g,'')===n);
