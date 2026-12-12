@@ -2,8 +2,8 @@ const fs=require('fs'),zlib=require('zlib');
 const css=fs.readFileSync('base.css','utf8');
 let src=fs.readFileSync('src.html','utf8');
 fs.writeFileSync('index.html',src.replace('/*CSS*/',()=>css));
-fs.writeFileSync('manifest.webmanifest',JSON.stringify({name:'Mi reparto',short_name:'Mi reparto',start_url:'./',scope:'./',display:'standalone',background_color:'#f6f3ee',theme_color:'#c9381a',lang:'es',icons:[{src:'icon-192.png',sizes:'192x192',type:'image/png',purpose:'any maskable'},{src:'icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]},null,1));
-fs.writeFileSync('sw.js',`const C='mi-reparto-v3';
+fs.writeFileSync('manifest.webmanifest',JSON.stringify({name:'Mi reparto',short_name:'Mi reparto',start_url:'./',scope:'./',display:'standalone',background_color:'#f3f8f7',theme_color:'#d6f2ec',lang:'es',icons:[{src:'icon-192.png',sizes:'192x192',type:'image/png',purpose:'any maskable'},{src:'icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]},null,1));
+fs.writeFileSync('sw.js',`const C='mi-reparto-v4';
 const ASSETS=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(ASSETS)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
@@ -17,7 +17,7 @@ self.addEventListener('fetch',e=>{
 // icono PNG: degradado coral con chincheta blanca
 function png(S){
  const px=Buffer.alloc(S*S*4);
- const c1=[0xc9,0x38,0x1a],c2=[0xea,0x5a,0x2a];
+ const c1=[0x0e,0x8f,0x83],c2=[0x1b,0xb3,0xa1];
  for(let y=0;y<S;y++)for(let x=0;x<S;x++){
   const t=(x+y)/(2*S),i=(y*S+x)*4;let col=c1.map((v,k)=>Math.round(v+(c2[k]-v)*t));
   const u=x/S,v=y/S;

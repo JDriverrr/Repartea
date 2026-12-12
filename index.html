@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mi reparto</title>
 <meta name="description" content="Organizador de ruta de reparto: direcciones con autocompletado, ruta optimizada y navegación con Google Maps.">
-<meta name="theme-color" content="#c9381a">
+<meta name="theme-color" content="#d6f2ec">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -145,6 +145,26 @@ summary{min-height:52px;display:flex;align-items:center;font-weight:700;cursor:p
 @media(prefers-reduced-motion:no-preference){.pulse{animation:p 1.8s ease-out infinite}@keyframes p{0%{r:7;opacity:.7}100%{r:20;opacity:0}}}
 
 [hidden]{display:none!important}
+/* tema claro turquesa: siempre claro, también con el móvil en modo oscuro */
+:root,:root[data-theme]{color-scheme:light;--bg:#f3f8f7;--card:#fff;--ink:#17322f;--mute:#5f7673;--line:#dcebe8;--soft:#ebf5f3;
+ --acc:#0f978a;--acc2:#0b7d72;--ok:#16a37a;--warn:#c2410c;--sh:0 1px 2px rgba(15,80,72,.05),0 8px 26px rgba(15,80,72,.08)}
+header{background:linear-gradient(170deg,#d6f2ec,#f3f8f7);color:var(--ink);border-radius:0}
+header::after{background:rgba(15,151,138,.07)}
+.top p{color:var(--mute);opacity:1}
+.map{background:linear-gradient(150deg,#0e8f83,#1bb3a1);border:0;color:#fff;box-shadow:0 10px 30px rgba(14,143,131,.25)}
+#next{box-shadow:var(--sh);border:1px solid var(--line)}
+.prim{background:var(--acc)}
+.okb{background:var(--ok)}
+li.act .dot{box-shadow:0 0 0 6px rgba(15,151,138,.18)}
+.chip.w{background:#fff1e3;color:#b45309}
+.tagsel button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.dock{background:rgba(255,255,255,.94);border:1px solid var(--line);box-shadow:0 10px 30px rgba(15,80,72,.16)}
+.dock button,.dock a{color:var(--ink)!important}
+.dock .prim{background:var(--acc);color:#fff!important}
+dialog::backdrop{background:rgba(12,50,45,.32)}
+#toast{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.dfoot .del{color:var(--warn)}
+.opt[aria-pressed=true]{background:#e6f6f3}
 .tools{flex-wrap:nowrap}.search{flex:1 1 120px}.seg button{padding:0 11px}
 .ac{position:relative}
 .sug{list-style:none;margin:6px 0 0;padding:6px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;box-shadow:var(--sh)}
@@ -177,7 +197,7 @@ summary{min-height:52px;display:flex;align-items:center;font-weight:700;cursor:p
  <div class="wrap">
   <div class="top">
    <div><h1>Mi reparto</h1><p id="fecha"></p></div>
-   <div class="ring" aria-label="Progreso"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="rgba(255,255,255,.25)"/><circle id="arc" cx="32" cy="32" r="27" stroke="#fff" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6" style="transition:stroke-dashoffset .4s"/></svg><b id="cuenta">…</b></div>
+   <div class="ring" aria-label="Progreso"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#cfe8e3"/><circle id="arc" cx="32" cy="32" r="27" stroke="#0f978a" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6" style="transition:stroke-dashoffset .4s"/></svg><b id="cuenta">…</b></div>
   </div>
   <div class="hero">
    <div class="map" id="mapBox"><svg id="map" aria-label="Esquema de la ruta"></svg><div class="none" id="mapNone">Pulsa «Optimizar» y verás aquí el dibujo de tu recorrido.</div><span class="cap" id="mapCap"></span></div>
@@ -212,7 +232,7 @@ summary{min-height:52px;display:flex;align-items:center;font-weight:700;cursor:p
 
 <nav class="dock">
  <button class="optb" id="optBtn"><svg class="i"><use href="#i-spark"/></svg><span class="lbl">Optimizar</span></button>
- <a class="btn" id="ruta" href="#" target="_blank" rel="noopener" style="background:transparent;color:#fff;border-radius:999px;min-height:50px"><svg class="i"><use href="#i-nav"/></svg><span class="lbl">Maps</span></a>
+ <a class="btn" id="ruta" href="#" target="_blank" rel="noopener" style="background:transparent;border-radius:999px;min-height:50px"><svg class="i"><use href="#i-nav"/></svg><span class="lbl">Maps</span></a>
  <button id="moreBtn" aria-label="Más opciones"><svg class="i"><use href="#i-more"/></svg></button>
  <button class="prim" id="add" aria-label="Añadir parada"><svg class="i"><use href="#i-plus"/></svg></button>
 </nav>
@@ -504,12 +524,12 @@ function drawMap(svg,list,o={}){
  const m=26,sc=Math.min((W-2*m)/((x1-x0)||1e-6),(H-2*m)/((y1-y0)||1e-6));
  const ox=(W-(x1-x0)*sc)/2,oy=(H-(y1-y0)*sc)/2;
  const P=p=>[ox+(p.lng*k-x0)*sc,oy+(-p.lat-y0)*sc];
- const c=o.light?{line:'rgba(255,255,255,.9)',dim:'rgba(255,255,255,.35)',dot:'#fff',txt:'#c9381a',acc:'#fff'}:{line:'var(--acc)',dim:'var(--line)',dot:'var(--card)',txt:'var(--ink)',acc:'var(--acc)'};
+ const c=o.light?{line:'rgba(255,255,255,.9)',dim:'rgba(255,255,255,.35)',dot:'#fff',txt:'#0b7d72',acc:'#fff'}:{line:'var(--acc)',dim:'var(--line)',dot:'var(--card)',txt:'var(--ink)',acc:'var(--acc)'};
  let path=pts.map((p,i)=>(i?'L':'M')+P(p).map(v=>v.toFixed(1)).join(' ')).join('');
  if(st){const [sx,sy]=P(st);path='M'+sx.toFixed(1)+' '+sy.toFixed(1)+path.replace(/^M/,'L')}
  const big=pts.length<=40;
  let h=`<path d="${path}" fill="none" stroke="${c.line}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity=".95"/>`;
- if(st){const [sx,sy]=P(st);h+=`<rect x="${sx-8}" y="${sy-8}" width="16" height="16" rx="4" fill="${c.acc}" stroke="${o.light?'#c9381a':'#fff'}" stroke-width="2"/>`}
+ if(st){const [sx,sy]=P(st);h+=`<rect x="${sx-8}" y="${sy-8}" width="16" height="16" rx="4" fill="${c.acc}" stroke="${o.light?'#0b7d72':'#fff'}" stroke-width="2"/>`}
  pts.forEach((p,i)=>{
   const [x,y]=P(p),dn=o.done&&done(p),nx=o.next&&p.id===o.next.id;
   if(nx)h+=`<circle class="pulse" cx="${x}" cy="${y}" r="7" fill="${c.acc}"/>`;
